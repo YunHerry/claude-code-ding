@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = process.env.CLAUDE_PLUGIN_ROOT
@@ -65,15 +65,18 @@ function saveConfig(cfg, path = CONFIG_PATH) {
 export function buildPlayCommand(plat, volume, file) {
   const vol = clampVolume(volume);
   if (plat === "win32") {
-    const uri = pathToFileURL(file).href;
-    const ps =
-      `Add-Type -AssemblyName PresentationCore; ` +
-      `$p = New-Object System.Windows.Media.MediaPlayer; ` +
-      `$p.Volume = ${vol}; ` +
-      `$p.Open([uri]'${uri}'); ` +
-      `$p.Play(); ` +
-      `Start-Sleep -Milliseconds 1500`;
-    return { cmd: "powershell", args: ["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps] };
+    const ps1 = join(PLUGIN_ROOT, "scripts", "play-win.ps1");
+    return {
+      cmd: "powershell",
+      args: [
+        "-NoProfile",
+        "-WindowStyle", "Hidden",
+        "-ExecutionPolicy", "Bypass",
+        "-File", ps1,
+        "-Path", file,
+        "-Volume", String(Math.round(vol * 1000)),
+      ],
+    };
   }
   if (plat === "darwin") {
     return { cmd: "afplay", args: ["-v", String(vol), file] };
