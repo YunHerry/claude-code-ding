@@ -1,0 +1,14 @@
+{
+  "name": "claude-code-ding",
+  "owner": {
+    "name": "YunHerry"
+  },
+  "plugins": [
+    {
+      "name": "claude-code-ding",
+      "source": "./",
+      "description": "Plays a ding sound on Claude Code events.",
+      "version": "0.1.0"
+    }
+  ]
+}

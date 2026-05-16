@@ -1,0 +1,8 @@
+{
+  "volume": 0.5,
+  "events": {
+    "Notification": true,
+    "Stop": true
+  },
+  "sound": null
+}
