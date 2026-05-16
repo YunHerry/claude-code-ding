@@ -114,13 +114,14 @@ function playSound(eventName, { dryRun = false } = {}) {
   }
 
   try {
-    const child = spawn(built.cmd, built.args, {
-      detached: true,
+    // Synchronous: blocks until the sound finishes (~0.8s).
+    // Earlier attempts at spawn-and-detach were unreliable on Windows when
+    // the parent shell was inside a Job Object — children got reaped or held
+    // pipe handles open and the calling shell appeared "interrupted".
+    spawnSync(built.cmd, built.args, {
       stdio: "ignore",
       windowsHide: true,
     });
-    child.on("error", () => {});
-    child.unref();
   } catch {
     // swallow — hooks must not fail loudly
   }
@@ -202,16 +203,21 @@ function cmdTest(cfg) {
     process.exit(1);
   }
   try {
-    const child = spawn(built.cmd, built.args, {
-      detached: true,
+    // Synchronous: block until the sound finishes so the slash command sees a
+    // clean exit and the user actually waits for the audible result.
+    const res = spawnSync(built.cmd, built.args, {
       stdio: "ignore",
       windowsHide: true,
     });
-    child.on("error", (err) => {
-      process.stderr.write(`failed to spawn ${built.cmd}: ${err.message}\n`);
-    });
-    child.unref();
-    process.stdout.write(`playing ${file} at volume ${cfg.volume} via ${built.cmd}\n`);
+    if (res.error) {
+      process.stderr.write(`failed to spawn ${built.cmd}: ${res.error.message}\n`);
+      process.exit(1);
+    }
+    if (res.status !== 0) {
+      process.stderr.write(`${built.cmd} exited with code ${res.status}\n`);
+      process.exit(1);
+    }
+    process.stdout.write(`played ${file} at volume ${cfg.volume} via ${built.cmd}\n`);
   } catch (err) {
     process.stderr.write(`could not play: ${err.message}\n`);
     process.exit(1);
