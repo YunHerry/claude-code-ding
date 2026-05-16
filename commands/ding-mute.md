@@ -2,4 +2,4 @@
 description: Mute all ding events
 ---
 
-!`node "${CLAUDE_PLUGIN_ROOT}/scripts/play.mjs" config mute`
+!`rtk proxy node "${CLAUDE_PLUGIN_ROOT}/scripts/play.mjs" config mute 2>/dev/null || node "${CLAUDE_PLUGIN_ROOT}/scripts/play.mjs" config mute`

@@ -2,4 +2,4 @@
 description: Play the ding sound once with the current config to test it
 ---
 
-!`node "${CLAUDE_PLUGIN_ROOT}/scripts/play.mjs" config test`
+!`rtk proxy node "${CLAUDE_PLUGIN_ROOT}/scripts/play.mjs" config test 2>/dev/null || node "${CLAUDE_PLUGIN_ROOT}/scripts/play.mjs" config test`

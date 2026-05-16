@@ -2,4 +2,4 @@
 description: Unmute all ding events
 ---
 
-!`node "${CLAUDE_PLUGIN_ROOT}/scripts/play.mjs" config unmute`
+!`rtk proxy node "${CLAUDE_PLUGIN_ROOT}/scripts/play.mjs" config unmute 2>/dev/null || node "${CLAUDE_PLUGIN_ROOT}/scripts/play.mjs" config unmute`
