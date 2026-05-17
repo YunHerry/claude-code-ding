@@ -8,7 +8,7 @@
 //   node play.mjs --dry-run <EventName>          # build command, print it, don't spawn
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,8 +19,10 @@ const PLUGIN_ROOT = process.env.CLAUDE_PLUGIN_ROOT
   : resolve(SCRIPT_DIR, "..");
 const DEFAULT_SOUND = join(PLUGIN_ROOT, "assets", "orb.wav");
 const CONFIG_PATH = join(homedir(), ".claude", "claude-code-ding.config.json");
+const LOG_PATH = join(homedir(), ".claude", "claude-code-ding.log");
 const TEMPLATE_PATH = join(PLUGIN_ROOT, "config.example.json");
 const KNOWN_EVENTS = ["Notification", "Stop"];
+const NO_ARG_SUBS = new Set(["mute", "unmute", "test", "show"]);
 
 // --- pure helpers (testable) ---
 
@@ -30,6 +32,10 @@ export function clampVolume(input) {
   if (n < 0) return 0;
   if (n > 1) return 1;
   return n;
+}
+
+export function isKnownEvent(name) {
+  return KNOWN_EVENTS.includes(name);
 }
 
 export function mergeWithDefaults(raw) {
@@ -60,6 +66,20 @@ function saveConfig(cfg, path = CONFIG_PATH) {
   const dir = dirname(path);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   writeFileSync(path, JSON.stringify(cfg, null, 2) + "\n", "utf8");
+}
+
+// Gated by CLAUDE_CODE_DING_DEBUG env var. No-op when disabled — hooks must
+// stay silent and fast. Never throws: a logging failure must not break the
+// audio path.
+function logDebug(message) {
+  if (!process.env.CLAUDE_CODE_DING_DEBUG) return;
+  try {
+    const dir = dirname(LOG_PATH);
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    appendFileSync(LOG_PATH, `${new Date().toISOString()} ${message}\n`, "utf8");
+  } catch {
+    // swallow — debug logging must never fail the hook
+  }
 }
 
 export function buildPlayCommand(plat, volume, file) {
@@ -99,16 +119,30 @@ export function buildPlayCommand(plat, volume, file) {
 // --- play mode ---
 
 function playSound(eventName, { dryRun = false } = {}) {
+  if (!isKnownEvent(eventName)) {
+    logDebug(`event=${eventName} skip=unknown_event`);
+    return 0;
+  }
   const cfg = loadConfig();
-  if (cfg.events[eventName] === false) return 0;
+  if (cfg.events[eventName] === false) {
+    logDebug(`event=${eventName} skip=disabled_in_config`);
+    return 0;
+  }
 
   const file = cfg.sound && existsSync(cfg.sound) ? cfg.sound : DEFAULT_SOUND;
-  if (!existsSync(file)) return 0;
+  if (!existsSync(file)) {
+    logDebug(`event=${eventName} skip=sound_file_missing file=${file}`);
+    return 0;
+  }
 
   const built = buildPlayCommand(platform(), cfg.volume, file);
-  if (!built) return 0;
+  if (!built) {
+    logDebug(`event=${eventName} skip=no_player_available platform=${platform()}`);
+    return 0;
+  }
 
   if (dryRun) {
+    logDebug(`event=${eventName} dry_run cmd=${built.cmd}`);
     process.stdout.write(`${built.cmd} ${built.args.join(" ")}\n`);
     return 0;
   }
@@ -118,12 +152,20 @@ function playSound(eventName, { dryRun = false } = {}) {
     // Earlier attempts at spawn-and-detach were unreliable on Windows when
     // the parent shell was inside a Job Object — children got reaped or held
     // pipe handles open and the calling shell appeared "interrupted".
-    spawnSync(built.cmd, built.args, {
+    const res = spawnSync(built.cmd, built.args, {
       stdio: "ignore",
       windowsHide: true,
     });
-  } catch {
+    if (res.error) {
+      logDebug(`event=${eventName} spawn_error=${res.error.message} cmd=${built.cmd}`);
+    } else if (res.status !== 0) {
+      logDebug(`event=${eventName} player_exit=${res.status} cmd=${built.cmd}`);
+    } else {
+      logDebug(`event=${eventName} played file=${file} vol=${cfg.volume} cmd=${built.cmd}`);
+    }
+  } catch (err) {
     // swallow — hooks must not fail loudly
+    logDebug(`event=${eventName} exception=${err.message}`);
   }
   return 0;
 }
@@ -225,6 +267,11 @@ function cmdTest(cfg) {
 }
 
 function runConfig(sub, args) {
+  if (NO_ARG_SUBS.has(sub) && args.length > 0) {
+    process.stderr.write(`config ${sub} takes no arguments\n`);
+    process.exit(1);
+  }
+
   let cfg;
   try {
     cfg = loadConfig();
