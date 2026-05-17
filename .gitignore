@@ -1,6 +1,44 @@
+# Node
 node_modules/
 *.log
-.DS_Store
-Thumbs.db
+.npm/
+*.tgz
+coverage/
+.eslintcache
+
+# Environment / secrets — never commit
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+secrets.json
+credentials.json
+
+# Claude Code local state
+# Note: this ignores .claude/ entirely. .claude-plugin/ (plugin metadata) is a
+# different directory and is unaffected — that one must be committed.
+.claude/
+
+# IDE / editor
 .vscode/
 .idea/
+.vs/
+*.swp
+*.swo
+*~
+.history/
+*.sublime-workspace
+*.sublime-project
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+ehthumbs_vista.db
+
+# Merge / backup artifacts
+*.orig
+*.bak
+*.rej
