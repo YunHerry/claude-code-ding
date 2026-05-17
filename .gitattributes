@@ -1,0 +1,12 @@
+# Default: auto-detect text files, normalize to LF on commit, check out as-is.
+# Prevents CRLF from Windows editors getting committed and breaking shebangs
+# (`#!/usr/bin/env node\r` → `env: 'node\r': No such file or directory`) on
+# macOS/Linux clones.
+* text=auto eol=lf
+
+# PowerShell tolerates either ending on modern Windows; keep LF for consistency.
+*.ps1 text eol=lf
+
+# Audio assets are binary, never normalize.
+*.wav binary
+*.ogg binary
