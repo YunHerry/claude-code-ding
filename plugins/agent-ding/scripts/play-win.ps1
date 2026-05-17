@@ -1,4 +1,4 @@
-# claude-code-ding — Windows playback helper.
+# agent-ding — Windows playback helper.
 # Uses MCI (winmm.dll) via P/Invoke. MCI gives us reliable WAV playback with
 # proper volume control (0–1000) and blocks until the sound finishes, all
 # without WPF/Dispatcher quirks that break System.Windows.Media.MediaPlayer

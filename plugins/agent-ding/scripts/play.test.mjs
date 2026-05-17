@@ -10,9 +10,12 @@ import { join } from "node:path";
 import {
   clampVolume,
   isKnownEvent,
+  resolveEvent,
   mergeWithDefaults,
   loadConfig,
   buildPlayCommand,
+  getConfigDir,
+  getStateDir,
 } from "./play.mjs";
 
 describe("clampVolume", () => {
@@ -52,6 +55,7 @@ describe("mergeWithDefaults", () => {
     volume: 0.5,
     events: { Notification: true, Stop: true },
     sound: null,
+    debug: false,
   };
 
   test("null yields defaults", () => {
@@ -107,6 +111,21 @@ describe("mergeWithDefaults", () => {
     assert.equal(mergeWithDefaults({ sound: 42 }).sound, null);
     assert.equal(mergeWithDefaults({ sound: { path: "x" } }).sound, null);
   });
+
+  test("preserves explicit debug: true", () => {
+    assert.equal(mergeWithDefaults({ debug: true }).debug, true);
+  });
+
+  test("explicit debug: false stays false", () => {
+    assert.equal(mergeWithDefaults({ debug: false }).debug, false);
+  });
+
+  test("coerces non-strict-true debug values to false", () => {
+    assert.equal(mergeWithDefaults({ debug: "yes" }).debug, false);
+    assert.equal(mergeWithDefaults({ debug: 1 }).debug, false);
+    assert.equal(mergeWithDefaults({ debug: null }).debug, false);
+    assert.equal(mergeWithDefaults({ debug: undefined }).debug, false);
+  });
 });
 
 describe("loadConfig", () => {
@@ -155,6 +174,10 @@ describe("isKnownEvent", () => {
     assert.equal(isKnownEvent("Stop"), true);
   });
 
+  test("recognizes PermissionRequest (Codex equivalent of Notification)", () => {
+    assert.equal(isKnownEvent("PermissionRequest"), true);
+  });
+
   test("rejects typos and unknown event names", () => {
     assert.equal(isKnownEvent("Notificatoin"), false);
     assert.equal(isKnownEvent("SubagentStop"), false);
@@ -162,6 +185,25 @@ describe("isKnownEvent", () => {
     assert.equal(isKnownEvent(""), false);
     assert.equal(isKnownEvent(null), false);
     assert.equal(isKnownEvent(undefined), false);
+  });
+});
+
+describe("resolveEvent", () => {
+  test("PermissionRequest aliases to Notification", () => {
+    assert.equal(resolveEvent("PermissionRequest"), "Notification");
+  });
+
+  test("Notification resolves to itself", () => {
+    assert.equal(resolveEvent("Notification"), "Notification");
+  });
+
+  test("Stop resolves to itself", () => {
+    assert.equal(resolveEvent("Stop"), "Stop");
+  });
+
+  test("unknown events pass through unchanged", () => {
+    assert.equal(resolveEvent("Whatever"), "Whatever");
+    assert.equal(resolveEvent(""), "");
   });
 });
 
@@ -208,5 +250,49 @@ describe("buildPlayCommand", () => {
   test("unknown platform returns null", () => {
     assert.equal(buildPlayCommand("solaris", 0.5, file), null);
     assert.equal(buildPlayCommand("", 0.5, file), null);
+  });
+});
+
+describe("getConfigDir", () => {
+  const saved = process.env.AGENT_DING_CONFIG_DIR;
+
+  after(() => {
+    if (saved === undefined) delete process.env.AGENT_DING_CONFIG_DIR;
+    else process.env.AGENT_DING_CONFIG_DIR = saved;
+  });
+
+  test("AGENT_DING_CONFIG_DIR override wins over everything", () => {
+    process.env.AGENT_DING_CONFIG_DIR = "/explicit/config/dir";
+    assert.equal(getConfigDir(), "/explicit/config/dir");
+    delete process.env.AGENT_DING_CONFIG_DIR;
+  });
+
+  test("falls back to a platform-appropriate default when override is unset", () => {
+    delete process.env.AGENT_DING_CONFIG_DIR;
+    const result = getConfigDir();
+    assert.ok(result.length > 0, "must return a non-empty path");
+    assert.ok(result.endsWith("agent-ding"), `expected path ending in agent-ding, got ${result}`);
+  });
+});
+
+describe("getStateDir", () => {
+  const saved = process.env.AGENT_DING_STATE_DIR;
+
+  after(() => {
+    if (saved === undefined) delete process.env.AGENT_DING_STATE_DIR;
+    else process.env.AGENT_DING_STATE_DIR = saved;
+  });
+
+  test("AGENT_DING_STATE_DIR override wins over everything", () => {
+    process.env.AGENT_DING_STATE_DIR = "/explicit/state/dir";
+    assert.equal(getStateDir(), "/explicit/state/dir");
+    delete process.env.AGENT_DING_STATE_DIR;
+  });
+
+  test("falls back to a platform-appropriate default when override is unset", () => {
+    delete process.env.AGENT_DING_STATE_DIR;
+    const result = getStateDir();
+    assert.ok(result.length > 0, "must return a non-empty path");
+    assert.ok(result.endsWith("agent-ding"), `expected path ending in agent-ding, got ${result}`);
   });
 });

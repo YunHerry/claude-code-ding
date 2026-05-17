@@ -1,0 +1,11 @@
+{
+  "name": "agent-ding",
+  "description": "Plays a short notification sound when an AI coding agent CLI (Claude Code or Codex) requests permission or finishes responding.",
+  "version": "0.2.0",
+  "author": {
+    "name": "YunHerry"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/YunHerry/agent-ding",
+  "keywords": ["audio", "notification", "feedback", "ding", "claude-code", "codex", "agent-cli"]
+}

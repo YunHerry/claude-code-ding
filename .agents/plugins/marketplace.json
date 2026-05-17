@@ -1,0 +1,20 @@
+{
+  "name": "agent-ding",
+  "interface": {
+    "displayName": "Agent Ding"
+  },
+  "plugins": [
+    {
+      "name": "agent-ding",
+      "source": {
+        "source": "local",
+        "path": "./plugins/agent-ding"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

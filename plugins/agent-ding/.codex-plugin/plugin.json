@@ -1,0 +1,19 @@
+{
+  "name": "agent-ding",
+  "version": "0.2.0",
+  "description": "Plays a short notification sound when an AI coding agent CLI (Claude Code or Codex) requests permission or finishes responding.",
+  "author": { "name": "YunHerry" },
+  "license": "MIT",
+  "repository": "https://github.com/YunHerry/agent-ding",
+  "homepage": "https://github.com/YunHerry/agent-ding#readme",
+  "keywords": ["audio", "notification", "feedback", "ding", "claude-code", "codex", "agent-cli"],
+  "interface": {
+    "displayName": "Agent Ding",
+    "shortDescription": "Plays a short ding when the agent needs you.",
+    "longDescription": "Plays a short notification sound when Codex requests permission or finishes a turn. Stay in flow — the ding pulls you back when (and only when) it matters.",
+    "category": "Productivity",
+    "capabilities": [],
+    "developerName": "YunHerry"
+  },
+  "hooks": "./hooks/codex.json"
+}
