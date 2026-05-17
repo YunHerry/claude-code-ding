@@ -66,7 +66,7 @@ agent-ding/                            # repo root = marketplace root
 │       ├── .claude-plugin/plugin.json # Claude Code manifest
 │       ├── .codex-plugin/plugin.json  # Codex manifest with `interface` block + `hooks: ./hooks/codex.json`
 │       ├── hooks/
-│       │   ├── hooks.json             # Claude Code: Notification + Stop
+│       │   ├── hooks.json             # Claude Code: Notification + PermissionRequest + Stop
 │       │   └── codex.json             # Codex: PermissionRequest + Stop
 │       ├── commands/                  # Claude Code slash commands (no Codex equivalent)
 │       ├── scripts/
