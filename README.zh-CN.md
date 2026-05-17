@@ -1,119 +1,182 @@
-# claude-code-ding
+# agent-ding
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](#平台支持)
-[![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-Plugin-7c3aed)](https://docs.claude.com/en/docs/claude-code)
+[![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex-7c3aed)](#支持的-agent)
 
 [English](README.md) | **简体中文**
 
-一个 Claude Code 插件 —— 当 Claude 需要你回应时(请求工具权限、或回答结束),会播放一段简短的 Minecraft 风格的"叮"声。让你可以安心进入心流:去看文档、喝杯咖啡、望望窗外,等 Claude 真的需要你的时候,这一声"叮"会把你拉回来。
+一个面向 AI 编程 agent CLI 的插件 —— 当 agent 需要你回应时(请求权限,或者回答结束),会播放一段简短的提示音。让你可以安心进入心流:去看文档、喝杯咖啡、望望窗外,等 agent 真的需要你的时候,这一声"叮"会把你拉回来。
 
-它完全基于 Claude Code 原生的 hook 机制运行 —— 没有守护进程、没有后台服务、除了 Node.js 之外不需要任何额外依赖。
+完全基于各个 agent 原生的 plugin + hook 机制运行 —— 没有守护进程、没有后台服务、除了 Node.js 之外不需要任何额外依赖。
 
-- **代码仓库:** [github.com/YunHerry/claude-code-ding](https://github.com/YunHerry/claude-code-ding)
+- **代码仓库:** [github.com/YunHerry/agent-ding](https://github.com/YunHerry/agent-ding)
 - **灵感来源:** [iChunUtil Ding mod](https://github.com/iChunIndustries/Ding-mod-jam) —— 在 Minecraft 游戏里加入相同提示音的 mod。
 
-## 为什么需要 claude-code-ding?
+## 支持的 agent
+
+| Agent       | 插件 manifest          | 触发的 hook 事件                   |
+| ----------- | ---------------------- | ---------------------------------- |
+| Claude Code | `.claude-plugin/`      | `Notification`、`Stop`             |
+| Codex       | `.codex-plugin/`       | `PermissionRequest`、`Stop`        |
+
+两个 agent 共用同一份 `hooks/hooks.json` 和 `scripts/play.mjs`。插件把 Codex 的 `PermissionRequest` 视为 Claude Code 的 `Notification` 的别名,所以你的配置文件只有**一个 surface**,不管哪个 agent 触发了事件,配置都通用。
+
+## 为什么需要 agent-ding?
 
 跑长任务时,大家通常会形成这样的节奏:发起一个改动 → 离开终端去做别的 → 几分钟后回来看进度。这中间有两个常见的"漏点":
 
-1. Claude 提前跑完了,你没注意 —— 几分钟白白浪费。
-2. Claude 卡在某个工具调用等你授权,而你忘了把它加进白名单 —— 同样几分钟白白浪费。
+1. agent 提前跑完了,你没注意 —— 几分钟白白浪费。
+2. agent 卡在某个工具调用等你授权,而你忘了把它加进白名单 —— 同样几分钟白白浪费。
 
-一个简短的音频提示就能闭合这个循环。你可以彻底离开终端,放心地相信:Claude 一旦需要你,你立刻就会知道。
+一个简短的音频提示就能闭合这个循环。你可以彻底离开终端,放心地相信:agent 一旦需要你,你立刻就会知道。
 
 插件本身刻意保持极简:
 
-- 两个 hook:`Notification`(Claude 需要你)和 `Stop`(Claude 完成响应)。
+- 两个逻辑事件:"agent 需要你" + "agent 完成响应"。
 - 一个 Node.js 脚本 —— 选择对应平台的播放器,放一段简短的提示音。
-- 七个斜杠命令 —— 全部用来修改同一个 JSON 配置文件。
+- 七个斜杠命令(Claude Code)或一个 JSON 配置文件(Codex)来调整行为。
 
 ## 工作原理
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│ Claude Code                                                  │
-│   ├─ hook: Notification / Stop  ─────┐                       │
-│   └─ 斜杠命令: /ding-volume 0.3       │                       │
-└──────────────────────────────────────│───────────────────────┘
-                                       │
-                                       ▼
-                           node scripts/play.mjs
-                                       │
-                       ┌───────────────┴───────────────┐
-                       ▼                               ▼
-              读取配置 →                       修改 ~/.claude/
-              拼接平台命令 →                   claude-code-ding.config.json
-              启动播放器                       (volume / events / sound)
+┌─────────────────────────────────┬──────────────────────────────────┐
+│ Claude Code                     │  Codex                           │
+│   ├─ hooks: Notification, Stop  │  hooks: PermissionRequest, Stop  │
+│   └─ slash: /ding-volume 0.3 …  │  (没有斜杠命令; 直接编辑 JSON)   │
+└────────────────┬────────────────┴────────────────┬─────────────────┘
+                 │                                 │
+                 └────────────────┬────────────────┘
+                                  ▼
+                       node scripts/play.mjs
+                                  │
+                  ┌───────────────┴───────────────┐
+                  ▼                               ▼
+         读取配置 →                       写入配置到
+         拼接平台命令 →                   ~/.config/agent-ding/
+         启动播放器                       (XDG 风格,跨平台)
 ```
 
-`hooks/hooks.json` 把两个 Claude Code 事件都接到同一个 Node 入口 —— `scripts/play.mjs`。同一个脚本也负责处理斜杠命令引发的配置修改,所以理解或修改行为时,只需要看一个文件。
+`hooks/hooks.json` 把三个事件(`Notification`、`PermissionRequest`、`Stop`)都接到同一个 Node 入口。每个 agent 只 fire 它自己认识的事件,其他的自动忽略。脚本内部把 `PermissionRequest` 归一化成 `Notification`,所以面向用户的配置和斜杠命令永远保持简单。
 
 ## 功能特性
 
-- 开箱即用的两个事件 —— `Notification`(权限请求)和 `Stop`(回答结束)。
-- 每个事件可单独开关,只想听其中一个也完全可以。
+- 开箱即用的两个逻辑事件 —— "需要你"(Claude Code 的 `Notification` / Codex 的 `PermissionRequest`)和"完成"(`Stop`)。
+- 每个事件可单独开关,两个 agent 共享同一个配置项。
 - 全局静音 / 取消静音 —— 开会或专注时用得上。
 - 音量可调,从 `0.0` 到 `1.0`。
 - 通过 `config.sound` 把内置音效替换为你自己拥有的任意音频文件。
 - 跨平台:Windows(PowerShell + MCI)、macOS(`afplay`)、Linux(`paplay` / `ffplay` / `aplay`)。
-- Hook 模式静默失败 —— 永远不会阻塞 Claude Code,也不会污染它的输出。
+- XDG 风格的配置和状态路径 —— 不绑死在 `~/.claude` 或 `~/.codex` 里。
+- Hook 模式静默失败 —— 永远不会阻塞 agent,也不会污染它的输出。
 - 零运行时依赖,只需标准 Node.js,外加一个 33 KB 的 WAV 音频。
 
 ## 环境要求
 
-- **Node.js ≥ 18** —— Claude Code 自己就跑在 Node 上,只要你能在终端跑 `claude`,Node 就已经准备好了。
-- **一个系统音频播放器** —— Windows(PowerShell + MCI)和 macOS(`afplay`)都是 OS 内置;Linux 上需要 `paplay`(PulseAudio,大多数发行版默认就有)、`ffplay` 或 `aplay` 三选一。
+- **Node.js ≥ 18** —— Claude Code 和 Codex 都通过 npm 分发、都依赖 Node,只要你能跑其中任一个 CLI,Node 就已经装好了。
+- **一个系统音频播放器** —— Windows(PowerShell + MCI)和 macOS(`afplay`)是 OS 内置;Linux 上需要 `paplay`(PulseAudio,大多数发行版默认就有)、`ffplay` 或 `aplay` 三选一。
 
 ## 安装
+
+### Claude Code
 
 从公开 marketplace 安装:
 
 ```
-/plugin marketplace add YunHerry/claude-code-ding
-/plugin install claude-code-ding@claude-code-ding
+/plugin marketplace add YunHerry/agent-ding
+/plugin install agent-ding@agent-ding
 ```
 
 或者从本地克隆安装(开发插件时很方便):
 
 ```
 /plugin marketplace add <你的本地克隆路径>
-/plugin install claude-code-ding@claude-code-ding
+/plugin install agent-ding@agent-ding
 ```
 
 安装完成后,先跑 `/ding-test` 确认音频能正常播放。然后触发任意一次权限请求,或者等 Claude 完成一次回答 —— 你就能听到这一声"叮"。
 
+### Codex
+
+Codex 的插件 hook 还处于 "under development" 阶段,**默认是关的**。一次性配置:
+
+```bash
+# 1. 开启 plugin_hooks feature
+codex features enable plugin_hooks
+
+# 2. 添加 marketplace
+codex plugin marketplace add YunHerry/agent-ding
+```
+
+然后启动 Codex,进 TUI 完成安装:
+
+```bash
+codex
+```
+
+在 TUI 里:
+
+1. `/plugins` —— 在 `agent-ding` marketplace 下找到 **Agent Ding**,选 **Install**。
+2. `/hooks` —— agent-ding 会出现在 `PermissionRequest` 和 `Stop` 下,状态是 **Review**。逐个打开确认信任。**不信任 hook 不会触发**。
+3. 触发一次权限请求或者等 turn 结束 —— 听到"叮"声即成功。
+
+Codex 每次启动都会提示 "under-development features enabled" 警告。想消除提示,在 `~/.codex/config.toml` 里加 `suppress_unstable_features_warning = true`。
+
 ## 快速上手
 
 ```text
-/ding-test                  # 确认音频能正常播放
+/ding-test                  # Claude Code: 确认音频能正常播放
 /ding-volume 0.3            # 调小音量
-/ding-off Notification      # 只在 Claude 完成回答时响,权限请求时不响
-/ding-mute                  # 全部静音(比如开会的时候)
+/ding-off Notification      # 只在完成时响,权限请求时不响
+/ding-mute                  # 全部静音(开会模式)
 /ding-unmute                # 恢复两个事件
 /ding-config                # 查看当前配置
 ```
 
-## 斜杠命令
+> **Codex 不支持以插件形式分发自定义斜杠命令。** Codex 用户请看 [Codex 用户专属](#codex-用户专属) 一节,通过直接编辑配置文件实现同样的操作。
 
-| 命令                     | 效果                                                       |
-| ------------------------ | ---------------------------------------------------------- |
-| `/ding-volume <0..1>`    | 设置音量,自动裁剪到 `[0.0, 1.0]` 区间。                   |
-| `/ding-on <Event>`       | 开启 `Notification` 或 `Stop` 事件的提示音。               |
-| `/ding-off <Event>`      | 关闭 `Notification` 或 `Stop` 事件的提示音。               |
-| `/ding-mute`             | 把两个事件都关掉。                                         |
-| `/ding-unmute`           | 把两个事件都打开。                                         |
-| `/ding-test`             | 用当前配置播放一次,忽略事件开关。                         |
-| `/ding-config`           | 以 JSON 形式打印当前配置。                                 |
+## 斜杠命令(Claude Code 专属)
+
+| 命令                     | 效果                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| `/ding-volume <0..1>`    | 设置音量,自动裁剪到 `[0.0, 1.0]` 区间。                                      |
+| `/ding-on <Event>`       | 开启 `Notification`、`Stop` 或 `PermissionRequest`(自动归一化到 Notification)。 |
+| `/ding-off <Event>`      | 关闭同样几个事件名。                                                          |
+| `/ding-mute`             | 把两个事件都关掉。                                                            |
+| `/ding-unmute`           | 把两个事件都打开。                                                            |
+| `/ding-test`             | 用当前配置播放一次,忽略事件开关。                                            |
+| `/ding-config`           | 以 JSON 形式打印当前配置。                                                    |
 
 **事件说明**
 
-- `Notification` —— Claude 在请求你的关注(通常是权限提示)。
-- `Stop` —— Claude 完成回答,等你下一次输入。
+- `Notification`(Claude Code) / `PermissionRequest`(Codex) —— agent 在请求你的关注,这两个事件归一到同一个配置项。
+- `Stop` —— agent 完成一次回答 / turn。
+
+## Codex 用户专属
+
+Codex 不支持以插件形式分发斜杠命令,所以调整配置只能直接编辑文件。配置文件路径遵循 XDG 规范:
+
+| 平台          | 路径                                                                              |
+| ------------- | --------------------------------------------------------------------------------- |
+| macOS / Linux | `~/.config/agent-ding/config.json` (或 `$XDG_CONFIG_HOME/agent-ding/config.json`) |
+| Windows       | `%APPDATA%\agent-ding\config.json`                                                |
+
+用任何文本编辑器都可以打开:
+
+```bash
+# macOS / Linux
+$EDITOR ~/.config/agent-ding/config.json
+
+# Windows (cmd)
+notepad "%APPDATA%\agent-ding\config.json"
+
+# Windows (PowerShell)
+code "$env:APPDATA\agent-ding\config.json"
+```
+
+文件在首次交互时自动创建。改完保存即可 —— Codex 下次 hook 触发就会读到新配置(不需要重启)。
 
 ## 配置
-
-配置文件位于 `~/.claude/claude-code-ding.config.json`。斜杠命令会自动帮你写入,但它就是普通的 JSON,直接编辑也完全可以:
 
 ```json
 {
@@ -129,9 +192,14 @@
 | 字段                  | 类型                | 默认值  | 说明                                                                                          |
 | --------------------- | ------------------- | ------- | --------------------------------------------------------------------------------------------- |
 | `volume`              | `number` `[0..1]`   | `0.5`   | 超出范围的值会被自动裁剪。                                                                    |
-| `events.Notification` | `boolean`           | `true`  | Claude 请求权限时是否响。                                                                     |
-| `events.Stop`         | `boolean`           | `true`  | Claude 完成回答时是否响。                                                                     |
+| `events.Notification` | `boolean`           | `true`  | agent 请求关注时是否响。涵盖 Claude Code 的 `Notification` 和 Codex 的 `PermissionRequest`。  |
+| `events.Stop`         | `boolean`           | `true`  | agent 完成回答 / turn 时是否响。                                                              |
 | `sound`               | `string \| null`    | `null`  | 自定义音频的绝对路径。如果文件不存在或无法读取,会回退到内置音效。                            |
+| `debug`               | `boolean`           | `false` | 设为 `true` 时,每次 hook 触发都会写入 state 目录下的 `agent-ding.log`。等价于 `CLAUDE_CODE_DING_DEBUG=1` 但不用动环境变量。 |
+
+**环境变量逃生口**(给测试和特殊场景用):
+- `AGENT_DING_CONFIG_DIR` —— 整个 config 目录的覆盖值
+- `AGENT_DING_STATE_DIR` —— 整个 state/log 目录的覆盖值
 
 ## 平台支持
 
@@ -147,26 +215,30 @@
 
 ## 失败处理
 
-Hook 绝对不能阻塞 Claude Code,也不能往它的输出里乱塞东西。所以播放模式下所有失败分支都会静默退出(返回 `0`):
+Hook 绝对不能阻塞 agent,也不能往它的输出里乱塞东西。所以播放模式下所有失败分支都会静默退出(返回 `0`):
 
 - 配置文件缺失或非法 → 用默认值。
 - 音频文件缺失 → 静默退出。
 - 平台未知,或者 Linux 上 `PATH` 里找不到任何播放器 → 静默退出。
 - 任何 spawn 错误 → 静默退出。
 
-斜杠命令则恰好相反 —— 既然是你主动触发的,就应该看到反馈。它们会把清晰的错误信息打到 `stderr`,并在参数有问题时(音量超界、事件名拼错、写文件失败)以非零状态退出。
+斜杠命令和直接 CLI 调用则恰好相反 —— 既然是你主动触发的,就应该看到反馈。它们会把清晰的错误信息打到 `stderr`,并在参数有问题时以非零状态退出。
 
 ## 常见问题
 
-- **完全听不到声音** —— 先跑 `/ding-test`。如果它报错,信息里会说明是 Linux 缺播放器,还是音频文件读不出来。
-- **`/ding-test` 能响,但事件不响** —— 看一下 `/ding-config`。对应事件的 `events` 项很可能是 `false`。
-- **声音太大或太小** —— `/ding-volume 0.2`(或任何 `[0.0, 1.0]` 之间的值)。
-- **想换一个声音** —— 把音频文件放在硬盘的任意位置,然后编辑 `~/.claude/claude-code-ding.config.json`,把 `"sound"` 改成 `"/absolute/path/to/your.wav"` 这样的绝对路径。
-- **想看 hook 实际构造出什么命令** —— `node "$CLAUDE_PLUGIN_ROOT/scripts/play.mjs" --dry-run Notification` 会打印目标平台对应的播放器命令,但不实际启动音频。报 bug 时把这段输出贴上来,维护者就能看到你的平台解析成了什么。
-- **打开诊断日志** —— 把环境变量 `CLAUDE_CODE_DING_DEBUG` 设为 `1` 再触发事件。之后每次 hook 调用都会往 `~/.claude/claude-code-ding.log` 追加一行结构化记录(播放成功、被跳过、未知事件名、文件缺失、spawn 错误等)。报 bug 时把这段日志贴上来,用完后删掉文件就行。
-  - **macOS / Linux:** 在 `~/.bashrc` 或 `~/.zshrc` 里加 `export CLAUDE_CODE_DING_DEBUG=1`,然后重开 shell(让 Claude Code 继承)。
-  - **Windows (PowerShell):** `[Environment]::SetEnvironmentVariable("CLAUDE_CODE_DING_DEBUG", "1", "User")`,然后重启 Claude Code。
-  - **Windows (cmd):** `setx CLAUDE_CODE_DING_DEBUG 1`,然后重启 Claude Code。
+- **完全听不到声音** —— Claude Code: 先跑 `/ding-test`。Codex: 编辑配置文件检查 `events.*` 是否被设为 `false`,然后用 `node "$CLAUDE_PLUGIN_ROOT/scripts/play.mjs" config test` 手动测一遍。
+- **声音太大或太小** —— `/ding-volume 0.2`,或者直接编辑配置文件里的 `volume`。
+- **想换一个声音** —— 把音频文件放在硬盘的任意位置,然后编辑配置文件,把 `"sound"` 改成 `"/absolute/path/to/your.wav"` 这样的绝对路径。
+- **想看 hook 实际构造出什么命令** —— `node "$CLAUDE_PLUGIN_ROOT/scripts/play.mjs" --dry-run Notification`(或 `PermissionRequest` / `Stop`),会打印目标平台对应的播放器命令,但不实际启动音频。
+- **打开诊断日志** —— 设置环境变量 `CLAUDE_CODE_DING_DEBUG=1` 然后再次触发事件。每次 hook 调用会往下面的日志文件追加一行结构化记录:
+  - macOS / Linux: `~/.local/state/agent-ding/agent-ding.log`(或 `$XDG_STATE_HOME/agent-ding/agent-ding.log`)
+  - Windows: `%LOCALAPPDATA%\agent-ding\agent-ding.log`
+
+  记录内容是这次的决策结果(播放成功、被跳过、未知事件名、文件缺失、spawn 错误等)。用完后删掉文件即可。
+
+  - **macOS / Linux:** 在 `~/.bashrc` 或 `~/.zshrc` 里加 `export CLAUDE_CODE_DING_DEBUG=1`,然后重开 shell 让 agent 继承。
+  - **Windows (PowerShell):** `[Environment]::SetEnvironmentVariable("CLAUDE_CODE_DING_DEBUG", "1", "User")`,然后重启 agent。
+  - **Windows (cmd):** `setx CLAUDE_CODE_DING_DEBUG 1`,然后重启 agent。
 
 ## 致谢与许可
 
@@ -176,7 +248,8 @@ Hook 绝对不能阻塞 Claude Code,也不能往它的输出里乱塞东西。�
 
 ## 延伸阅读
 
-- [斜杠命令](#斜杠命令) —— 日常使用的全部入口。
+- [Codex 用户专属](#codex-用户专属) —— 不靠斜杠命令也能调配置。
+- [斜杠命令](#斜杠命令claude-code-专属) —— Claude Code 日常入口。
 - [配置](#配置) —— 所有可调字段一览。
 - [平台支持](#平台支持) —— 各平台用哪个播放器。
 - [常见问题](#常见问题) —— 当"叮"声不响的时候。
