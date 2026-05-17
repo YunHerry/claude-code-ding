@@ -22,8 +22,7 @@ SOFTWARE.
 
 ---
 
-NOTE: The audio assets `assets/orb.wav` and `assets/orb.ogg` are derived from
-Minecraft's `entity.experience_orb.pickup` sound, copyright Mojang Studios.
-They are NOT covered by the MIT license above. To use this plugin with a
-sound you own outright, set `config.sound` to an absolute path to your own
-audio file.
+NOTE: The audio asset `assets/orb.wav` is derived from Minecraft's
+`entity.experience_orb.pickup` sound, copyright Mojang Studios. It is NOT
+covered by the MIT license above. To use this plugin with a sound you own
+outright, set `config.sound` to an absolute path to your own audio file.
