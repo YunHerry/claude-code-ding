@@ -125,7 +125,7 @@ For local development, point the same command at the clone instead:
 dsh plugin --profile web add <path-to-your-clone>
 ```
 
-The Host plugin uses DSH's managed subprocess service, so audio playback never blocks the agent loop. It observes live runtime roots only: permission prompts and well-formed `ask_user_question` tool calls map to `Notification`; completed, blocked, failed, or max-token turns map to `Stop`. User-cancelled and restored interrupted turns are silent, and currently owned subagent turns do not produce duplicate dings.
+The Host plugin uses DSH's managed subprocess service, so audio playback never blocks the agent loop. It observes live runtime roots only: permission prompts and well-formed `ask_user_question` tool calls map to `Notification`; completed, blocked, failed, or max-token turns map to `Stop`. Creation calls and all attention/end events from currently owned subagents are silent. When an armed automatic Goal will queue another round, the short completed or blocked boundary between rounds is also silent. User-cancelled and restored interrupted turns are silent.
 
 ## Quick start
 

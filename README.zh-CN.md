@@ -125,7 +125,7 @@ dsh plugin --profile web add github:YunHerry/agent-ding
 dsh plugin --profile web add <你的本地克隆路径>
 ```
 
-Host 插件使用 DSH 的受管 subprocess 服务,所以音频播放不会阻塞 agent loop。它只观察当前 runtime root:权限请求和基本参数结构完整的 `ask_user_question` 工具调用映射到 `Notification`;正常完成、阻塞、失败或达到 token 上限的 turn 映射到 `Stop`。用户主动取消、恢复时补记的中断 turn 保持静默,当前仍由父 agent 拥有的 subagent turn 也不会产生重复提示音。
+Host 插件使用 DSH 的受管 subprocess 服务,所以音频播放不会阻塞 agent loop。它只观察当前 runtime root:权限请求和基本参数结构完整的 `ask_user_question` 工具调用映射到 `Notification`;正常完成、阻塞、失败或达到 token 上限的 turn 映射到 `Stop`。创建 subagent 的工具调用,以及当前仍由父 agent 拥有的 subagent 的全部关注/结束事件都保持静默。armed 的自动 Goal 将要排队下一轮时,两轮间短暂的 completed 或 blocked 边界也保持静默。用户主动取消、恢复时补记的中断 turn 保持静默。
 
 ## 快速上手
 
