@@ -2,25 +2,26 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](#platforms)
-[![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex-7c3aed)](#supported-agents)
+[![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20DSH-7c3aed)](#supported-agents)
 
 **English** | [简体中文](README.zh-CN.md)
 
-A plugin for AI coding agent CLIs — plays a short notification sound the moment the agent needs you: a permission prompt, or a finished response. Stay in flow, look out the window, read docs in another tab; the ding pulls you back when (and only when) it matters.
+A plugin for AI coding agents — plays a short notification sound the moment the agent needs you: a permission prompt, a direct question, or a finished response. Stay in flow, look out the window, read docs in another tab; the ding pulls you back when (and only when) it matters.
 
-Runs entirely on each agent's native plugin + hook system — no daemon, no background process, no extra dependencies beyond Node.js.
+Runs entirely on each agent's native plugin, hook, or event system — no daemon, no extra background process, no runtime dependencies beyond Node.js.
 
 - **Repository:** [github.com/YunHerry/agent-ding](https://github.com/YunHerry/agent-ding)
 - **Inspired by:** the [iChunUtil Ding mod](https://github.com/iChunIndustries/Ding-mod-jam), which adds the same sound to Minecraft itself.
 
 ## Supported agents
 
-| Agent       | Plugin manifest        | Hook events fired                  |
-| ----------- | ---------------------- | ---------------------------------- |
-| Claude Code | `.claude-plugin/`      | `Notification`, `Stop`             |
-| Codex       | `.codex-plugin/`       | `PermissionRequest`, `Stop`        |
+| Agent            | Plugin manifest / entry | Native events mapped                      |
+| ---------------- | ----------------------- | ----------------------------------------- |
+| Claude Code      | `.claude-plugin/`       | `Notification`, `Stop`                    |
+| Codex            | `.codex-plugin/`        | `PermissionRequest`, `Stop`               |
+| DeepSeek Harness | `cordis.patch.yml`      | approval / question tool calls, root turn end |
 
-Both agents share the same `hooks/hooks.json` and the same `scripts/play.mjs`. The plugin treats Codex's `PermissionRequest` as a synonym for Claude Code's `Notification`, so your config has a single surface regardless of which agent fired the event.
+All three integrations share the same `scripts/play.mjs` and JSON config. Codex's `PermissionRequest` and DSH's approval/question events map to `Notification`; DSH root turn completion maps to `Stop`. The config therefore stays identical regardless of which agent fired the event.
 
 ## Why agent-ding?
 
@@ -35,33 +36,21 @@ The plugin keeps the integration deliberately small:
 
 - Two logical events: "agent needs you" + "agent finished".
 - One Node.js script that picks the right OS player and plays one short sound.
-- Seven slash commands (Claude Code) or one JSON config file (Codex) to tune behavior.
+- Seven slash commands (Claude Code) or one JSON config file (Codex / DSH) to tune behavior.
 
 ## How it works
 
 ```
-┌─────────────────────────────────┬──────────────────────────────────┐
-│ Claude Code                     │  Codex                           │
-│   ├─ hooks: Notification, Stop  │  hooks: PermissionRequest, Stop  │
-│   └─ slash: /ding-volume 0.3 …  │  (no slash commands; edit JSON)  │
-└────────────────┬────────────────┴────────────────┬─────────────────┘
-                 │                                 │
-                 └────────────────┬────────────────┘
-                                  ▼
-                       node scripts/play.mjs
-                                  │
-                  ┌───────────────┴───────────────┐
-                  ▼                               ▼
-         read config →                  write config to
-         build OS command →             ~/.config/agent-ding/
-         spawn player                   (XDG-style, cross-platform)
+Claude Code: Notification / Stop ───────────────┐
+Codex: PermissionRequest / Stop ────────────────┼─▶ node scripts/play.mjs
+DSH: approval, question, root turn/end ─────────┘     via managed subprocess
 ```
 
-`hooks/hooks.json` wires three events (`Notification`, `PermissionRequest`, `Stop`) to one Node entry point. Each agent fires only its known events; the others are inert. The script normalizes `PermissionRequest` to `Notification` internally, so user-facing config and slash commands stay simple.
+Claude Code and Codex wire their native hook events to the Node entry point. The DSH Host bundle observes committed `session/event` records and launches the same entry point through DSH's managed subprocess service. `PermissionRequest` and DSH approval/question events normalize to `Notification`; a DSH root turn end normalizes to `Stop`, so user-facing config stays simple.
 
 ## Features
 
-- Plays on two logical events out of the box — "needs you" (Claude Code's `Notification` / Codex's `PermissionRequest`) and "finished" (`Stop`).
+- Plays on two logical events out of the box — "needs you" (Claude Code's `Notification`, Codex's `PermissionRequest`, or DSH approval/question requests) and "finished" (`Stop` / a DSH root turn end).
 - Per-event toggles, single source of truth across agents.
 - Global mute / unmute for meetings or focused listening.
 - Configurable volume from `0.0` to `1.0`.
@@ -122,6 +111,22 @@ Inside the TUI:
 
 Codex prints a warning every session about under-development features. To silence it, add `suppress_unstable_features_warning = true` to `~/.codex/config.toml`.
 
+### For DeepSeek Harness
+
+Install the repository root as a profile bundle, then restart that profile:
+
+```bash
+dsh plugin --profile web add github:YunHerry/agent-ding
+```
+
+For local development, point the same command at the clone instead:
+
+```bash
+dsh plugin --profile web add <path-to-your-clone>
+```
+
+The Host plugin uses DSH's managed subprocess service, so audio playback never blocks the agent loop. It observes live runtime roots only: permission prompts and well-formed `ask_user_question` tool calls map to `Notification`; completed, blocked, failed, or max-token turns map to `Stop`. Creation calls and all attention/end events from currently owned subagents are silent. When an armed automatic Goal will queue another round, the short completed or blocked boundary between rounds is also silent. User-cancelled and restored interrupted turns are silent.
+
 ## Quick start
 
 ```text
@@ -133,7 +138,7 @@ Codex prints a warning every session about under-development features. To silenc
 /ding-config                # show current config
 ```
 
-> **Codex doesn't ship custom slash commands via plugins.** See [For Codex users](#for-codex-users) below for the equivalent operations via direct config-file edit.
+> **Codex and DSH don't ship agent-ding's custom slash commands.** See [Config](#config) below for the equivalent operations via direct config-file edit.
 
 ## Slash commands (Claude Code only)
 
@@ -149,12 +154,12 @@ Codex prints a warning every session about under-development features. To silenc
 
 **Event names**
 
-- `Notification` (Claude Code) / `PermissionRequest` (Codex) — the agent is requesting your attention; both resolve to the same config flag.
-- `Stop` — the agent finished a response/turn.
+- `Notification` (Claude Code) / `PermissionRequest` (Codex) / approval or question request (DSH) — the agent is requesting your attention; all resolve to the same config flag.
+- `Stop` / root `turn/end` (DSH) — the agent finished a response or turn.
 
-## For Codex users
+## For Codex and DSH users
 
-Codex doesn't ship plugin-distributed slash commands, so config tuning is direct file editing. The config file location follows the XDG spec:
+Codex and DSH don't ship agent-ding's custom slash commands, so config tuning is direct file editing. The config file location follows the XDG spec:
 
 | Platform      | Path                                                                              |
 | ------------- | --------------------------------------------------------------------------------- |
@@ -174,7 +179,13 @@ notepad "%APPDATA%\agent-ding\config.json"
 code "$env:APPDATA\agent-ding\config.json"
 ```
 
-The file is created on first interaction. To change a value, just edit and save — Codex picks up the new config on the next hook fire (no restart needed).
+The config file is optional; missing files use the defaults shown below. Codex and DSH users can create the parent directory and `config.json` themselves, or initialize it with the shared script:
+
+```bash
+node <agent-ding-root>/plugins/agent-ding/scripts/play.mjs config volume 0.5
+```
+
+After that, edit and save normally — every integration reads the config again on its next event (no restart needed).
 
 ## Config
 
@@ -248,7 +259,7 @@ The bundled audio (`assets/orb.wav`) is derived from Minecraft's `entity.experie
 
 ## Where to go next
 
-- [For Codex users](#for-codex-users) — config without slash commands.
+- [For Codex and DSH users](#for-codex-and-dsh-users) — config without slash commands.
 - [Slash commands](#slash-commands-claude-code-only) — Claude Code day-to-day surface.
 - [Config](#config) — every tunable, in one table.
 - [Platforms](#platforms) — what plays the sound on each OS.
