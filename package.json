@@ -1,11 +1,25 @@
 {
   "name": "agent-ding",
   "version": "0.2.0",
-  "description": "Plays a short notification sound when an AI coding agent CLI (Claude Code or Codex) requests permission or finishes responding.",
+  "description": "Plays a short notification sound when Claude Code, Codex, or DeepSeek Harness needs attention or finishes responding.",
   "private": true,
   "type": "module",
+  "main": "./lib/index.js",
+  "files": [
+    "lib/index.js",
+    "cordis.patch.yml",
+    "plugins/agent-ding/assets",
+    "plugins/agent-ding/config.example.json",
+    "plugins/agent-ding/scripts/play.mjs",
+    "plugins/agent-ding/scripts/play-win.ps1"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
   "scripts": {
-    "test": "node --test plugins/agent-ding/scripts/play.test.mjs"
+    "test": "node --test plugins/agent-ding/scripts/play.test.mjs lib/index.test.js"
   },
   "engines": {
     "node": ">=18"

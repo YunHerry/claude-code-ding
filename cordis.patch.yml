@@ -1,0 +1,5 @@
+# Mount agent-ding once in the profile Host so it can observe root sessions.
+- insert:
+    - id: agent-ding
+      name: agent-ding
+      config: {}

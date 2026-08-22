@@ -2,25 +2,26 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](#平台支持)
-[![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex-7c3aed)](#支持的-agent)
+[![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20DSH-7c3aed)](#支持的-agent)
 
 [English](README.md) | **简体中文**
 
-一个面向 AI 编程 agent CLI 的插件 —— 当 agent 需要你回应时(请求权限,或者回答结束),会播放一段简短的提示音。让你可以安心进入心流:去看文档、喝杯咖啡、望望窗外,等 agent 真的需要你的时候,这一声"叮"会把你拉回来。
+一个面向 AI 编程 agent 的插件 —— 当 agent 需要你回应时(请求权限、直接提问或者回答结束),会播放一段简短的提示音。让你可以安心进入心流:去看文档、喝杯咖啡、望望窗外,等 agent 真的需要你的时候,这一声"叮"会把你拉回来。
 
-完全基于各个 agent 原生的 plugin + hook 机制运行 —— 没有守护进程、没有后台服务、除了 Node.js 之外不需要任何额外依赖。
+完全基于各个 agent 原生的 plugin、hook 或事件系统运行 —— 没有守护进程、没有额外后台进程、除了 Node.js 之外不需要任何运行时依赖。
 
 - **代码仓库:** [github.com/YunHerry/agent-ding](https://github.com/YunHerry/agent-ding)
 - **灵感来源:** [iChunUtil Ding mod](https://github.com/iChunIndustries/Ding-mod-jam) —— 在 Minecraft 游戏里加入相同提示音的 mod。
 
 ## 支持的 agent
 
-| Agent       | 插件 manifest          | 触发的 hook 事件                   |
-| ----------- | ---------------------- | ---------------------------------- |
-| Claude Code | `.claude-plugin/`      | `Notification`、`Stop`             |
-| Codex       | `.codex-plugin/`       | `PermissionRequest`、`Stop`        |
+| Agent            | 插件 manifest / 入口 | 映射的原生事件                         |
+| ---------------- | -------------------- | -------------------------------------- |
+| Claude Code      | `.claude-plugin/`    | `Notification`、`Stop`                 |
+| Codex            | `.codex-plugin/`     | `PermissionRequest`、`Stop`            |
+| DeepSeek Harness | `cordis.patch.yml`   | 审批/提问工具调用、根会话 turn 结束     |
 
-两个 agent 共用同一份 `hooks/hooks.json` 和 `scripts/play.mjs`。插件把 Codex 的 `PermissionRequest` 视为 Claude Code 的 `Notification` 的别名,所以你的配置文件只有**一个 surface**,不管哪个 agent 触发了事件,配置都通用。
+三种集成都共用 `scripts/play.mjs` 和同一份 JSON 配置。Codex 的 `PermissionRequest` 与 DSH 的审批/提问事件都会映射到 `Notification`;DSH 根会话 turn 完成会映射到 `Stop`,所以无论哪个 agent 触发事件,配置都保持一致。
 
 ## 为什么需要 agent-ding?
 
@@ -35,34 +36,22 @@
 
 - 两个逻辑事件:"agent 需要你" + "agent 完成响应"。
 - 一个 Node.js 脚本 —— 选择对应平台的播放器,放一段简短的提示音。
-- 七个斜杠命令(Claude Code)或一个 JSON 配置文件(Codex)来调整行为。
+- 七个斜杠命令(Claude Code)或一个 JSON 配置文件(Codex / DSH)来调整行为。
 
 ## 工作原理
 
 ```
-┌─────────────────────────────────┬──────────────────────────────────┐
-│ Claude Code                     │  Codex                           │
-│   ├─ hooks: Notification, Stop  │  hooks: PermissionRequest, Stop  │
-│   └─ slash: /ding-volume 0.3 …  │  (没有斜杠命令; 直接编辑 JSON)   │
-└────────────────┬────────────────┴────────────────┬─────────────────┘
-                 │                                 │
-                 └────────────────┬────────────────┘
-                                  ▼
-                       node scripts/play.mjs
-                                  │
-                  ┌───────────────┴───────────────┐
-                  ▼                               ▼
-         读取配置 →                       写入配置到
-         拼接平台命令 →                   ~/.config/agent-ding/
-         启动播放器                       (XDG 风格,跨平台)
+Claude Code: Notification / Stop ───────────────┐
+Codex: PermissionRequest / Stop ────────────────┼─▶ node scripts/play.mjs
+DSH: 审批、提问、根会话 turn/end ──────────────┘     通过受管 subprocess
 ```
 
-`hooks/hooks.json` 把三个事件(`Notification`、`PermissionRequest`、`Stop`)都接到同一个 Node 入口。每个 agent 只 fire 它自己认识的事件,其他的自动忽略。脚本内部把 `PermissionRequest` 归一化成 `Notification`,所以面向用户的配置和斜杠命令永远保持简单。
+Claude Code 和 Codex 把各自的原生 hook 事件接到 Node 入口。DSH Host bundle 则观察已提交的 `session/event` 记录,并通过 DSH 的受管 subprocess 服务启动同一个入口。`PermissionRequest` 与 DSH 的审批/提问事件会归一化成 `Notification`;DSH 根会话 turn 结束会归一化成 `Stop`,所以面向用户的配置保持简单。
 
 ## 功能特性
 
-- 开箱即用的两个逻辑事件 —— "需要你"(Claude Code 的 `Notification` / Codex 的 `PermissionRequest`)和"完成"(`Stop`)。
-- 每个事件可单独开关,两个 agent 共享同一个配置项。
+- 开箱即用的两个逻辑事件 —— "需要你"(Claude Code 的 `Notification`、Codex 的 `PermissionRequest` 或 DSH 的审批/提问请求)和"完成"(`Stop` / DSH 根会话 turn 结束)。
+- 每个事件可单独开关,所有 agent 共享同一个配置项。
 - 全局静音 / 取消静音 —— 开会或专注时用得上。
 - 音量可调,从 `0.0` 到 `1.0`。
 - 通过 `config.sound` 把内置音效替换为你自己拥有的任意音频文件。
@@ -73,7 +62,7 @@
 
 ## 环境要求
 
-- **Node.js ≥ 18** —— Claude Code 和 Codex 都通过 npm 分发、都依赖 Node,只要你能跑其中任一个 CLI,Node 就已经装好了。
+- **Node.js ≥ 18** —— Claude Code、Codex 和 DSH 都运行在 Node.js 环境中。
 - **一个系统音频播放器** —— Windows(PowerShell + MCI)和 macOS(`afplay`)是 OS 内置;Linux 上需要 `paplay`(PulseAudio,大多数发行版默认就有)、`ffplay` 或 `aplay` 三选一。
 
 ## 安装
@@ -122,6 +111,22 @@ codex
 
 Codex 每次启动都会提示 "under-development features enabled" 警告。想消除提示,在 `~/.codex/config.toml` 里加 `suppress_unstable_features_warning = true`。
 
+### DeepSeek Harness
+
+把仓库根目录作为 profile bundle 安装,然后重启该 profile:
+
+```bash
+dsh plugin --profile web add github:YunHerry/agent-ding
+```
+
+本地开发时,把同一条命令的来源改为本地克隆目录:
+
+```bash
+dsh plugin --profile web add <你的本地克隆路径>
+```
+
+Host 插件使用 DSH 的受管 subprocess 服务,所以音频播放不会阻塞 agent loop。它只观察当前 runtime root:权限请求和基本参数结构完整的 `ask_user_question` 工具调用映射到 `Notification`;正常完成、阻塞、失败或达到 token 上限的 turn 映射到 `Stop`。用户主动取消、恢复时补记的中断 turn 保持静默,当前仍由父 agent 拥有的 subagent turn 也不会产生重复提示音。
+
 ## 快速上手
 
 ```text
@@ -133,7 +138,7 @@ Codex 每次启动都会提示 "under-development features enabled" 警告。想
 /ding-config                # 查看当前配置
 ```
 
-> **Codex 不支持以插件形式分发自定义斜杠命令。** Codex 用户请看 [Codex 用户专属](#codex-用户专属) 一节,通过直接编辑配置文件实现同样的操作。
+> **Codex 和 DSH 不会分发 agent-ding 的自定义斜杠命令。** 请看下方[配置](#配置)一节,通过直接编辑配置文件实现同样的操作。
 
 ## 斜杠命令(Claude Code 专属)
 
@@ -149,12 +154,12 @@ Codex 每次启动都会提示 "under-development features enabled" 警告。想
 
 **事件说明**
 
-- `Notification`(Claude Code) / `PermissionRequest`(Codex) —— agent 在请求你的关注,这两个事件归一到同一个配置项。
-- `Stop` —— agent 完成一次回答 / turn。
+- `Notification`(Claude Code) / `PermissionRequest`(Codex) / 审批或提问请求(DSH) —— agent 在请求你的关注,这些事件都会归一到同一个配置项。
+- `Stop` / 根会话 `turn/end`(DSH) —— agent 完成一次回答或 turn。
 
-## Codex 用户专属
+## Codex 和 DSH 用户
 
-Codex 不支持以插件形式分发斜杠命令,所以调整配置只能直接编辑文件。配置文件路径遵循 XDG 规范:
+Codex 和 DSH 不会分发 agent-ding 的自定义斜杠命令,所以调整配置需要直接编辑文件。配置文件路径遵循 XDG 规范:
 
 | 平台          | 路径                                                                              |
 | ------------- | --------------------------------------------------------------------------------- |
@@ -174,7 +179,13 @@ notepad "%APPDATA%\agent-ding\config.json"
 code "$env:APPDATA\agent-ding\config.json"
 ```
 
-文件在首次交互时自动创建。改完保存即可 —— Codex 下次 hook 触发就会读到新配置(不需要重启)。
+配置文件是可选的;文件不存在时会使用下方默认值。Codex 和 DSH 用户可以自行创建父目录与 `config.json`,也可以用共用脚本初始化:
+
+```bash
+node <agent-ding-根目录>/plugins/agent-ding/scripts/play.mjs config volume 0.5
+```
+
+之后正常编辑保存即可 —— 三种集成都会在下一次事件触发时重新读取配置(不需要重启)。
 
 ## 配置
 
@@ -248,7 +259,7 @@ Hook 绝对不能阻塞 agent,也不能往它的输出里乱塞东西。所以�
 
 ## 延伸阅读
 
-- [Codex 用户专属](#codex-用户专属) —— 不靠斜杠命令也能调配置。
+- [Codex 和 DSH 用户](#codex-和-dsh-用户) —— 不靠斜杠命令也能调配置。
 - [斜杠命令](#斜杠命令claude-code-专属) —— Claude Code 日常入口。
 - [配置](#配置) —— 所有可调字段一览。
 - [平台支持](#平台支持) —— 各平台用哪个播放器。

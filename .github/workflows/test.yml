@@ -23,7 +23,10 @@ jobs:
           node-version: ${{ matrix.node }}
 
       - name: Unit tests
-        run: node --test plugins/agent-ding/scripts/play.test.mjs
+        run: npm test
+
+      - name: Package smoke test
+        run: npm pack --dry-run
 
       - name: Dry-run Notification hook
         run: node plugins/agent-ding/scripts/play.mjs --dry-run Notification
